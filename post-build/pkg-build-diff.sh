@@ -163,7 +163,7 @@ function generate_component_diff() {
   while read -ra line; do
     [[ -n "${line[*]}" ]] || continue
     new_pv["${line[0]}"]="${line[1]}"
-  done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\).*/\1  \2/p' "${new_dir}/${packages_file}")
+  done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${new_dir}/${packages_file}")
 
   # Read all package versions from old build
   declare -A old_pv
@@ -174,7 +174,7 @@ function generate_component_diff() {
     while read -ra line; do
       [[ -n "${line[*]}" ]] || continue
       old_pv["${line[0]}"]="${line[1]}"
-    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\).*/\1  \2/p' "${old_dir}/${packages_file}")
+    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${old_dir}/${packages_file}")
   fi
 
   # Compare package versions

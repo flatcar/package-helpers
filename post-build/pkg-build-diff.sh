@@ -1,0 +1,312 @@
+#!/bin/bash
+#
+# Copyright (c) 2026 The Flatcar Maintainers.
+# Licensed under the Apache License, Version 2.0.
+#
+# Generate a list of package version changes between two given releases.
+
+set -euo pipefail
+sd="$(cd "$(dirname "$0")"; pwd)"
+d="${PWD}"
+
+# Map a version pattern to a channel name.
+function version_to_channel() {
+  local version="$1"
+  case "$version" in
+    *.0.*) echo "alpha";;
+    *.1.*) echo "beta";;
+    *.2.*) echo "stable";;
+    *) echo "lts";;
+  esac
+}
+# --
+
+# Return either release server or bincache URL for a given arch/version.
+# Exit if none was found.
+function get_url() {
+  local version="$1"
+  local arch="$2"
+
+  local bin_url="https://bincache.flatcar-linux.net/images/${arch}/${version}/"
+
+  local channel rel_url
+  channel="$(version_to_channel "${version}")"
+  rel_url="https://${channel}.release.flatcar-linux.net/${arch}-usr/${version}/"
+
+  if curl -sLfI "${bin_url}" >/dev/null; then
+    echo "${bin_url}"
+  else
+    if curl -sLfI "${rel_url}" >/dev/null; then
+      echo "${rel_url}"
+    else
+      echo "ERROR: Neither bincache nor the release server know about version '${version}' (arch '${arch}' channel '${channel}')" >&2
+      exit 1
+    fi
+  fi
+}
+# --
+
+# Fetch the http directory index for a given arch/version, then fetch all text files
+#  matching "*_packages.txt".
+# get_url will be used to resolve the correct source URL. Exit if none was found.
+function get_package_lists() {
+  local dest="$1"
+  local version="$2"
+  local arch="$3"
+
+  local url
+  url="$(get_url "${version}" "${arch}")"
+
+  echo -n "Fetching package lists for ${version} ${arch} from ${url}: "
+
+  curl -sSL --fail "${url}/" \
+    | sed -n 's,.*/\([^/"]\+_packages\.txt\)".*,\1,p' \
+    > "${dest}"/packages_files_list.txt
+
+  local f
+  while read f; do
+    echo -ne "\rFetching package lists for ${version} ${arch} from ${url}: $f              " 
+    curl -sSL --fail "${url}/${f}" \
+      > "${dest}/${f}"
+  done <"${dest}"/packages_files_list.txt
+  echo -e "\rFetching package lists for ${version} ${arch} from ${url}: DONE                     "
+
+   
+}
+# --
+
+function get_sdk_package_lists(){ 
+  local dest="$1"
+  local version="$2"
+  local generate_script="$3"
+
+  local generate=""
+  for f in flatcar_sdk_packages.txt \
+           flatcar_sdk_amd64_packages.txt \
+           flatcar_sdk_arm64_packages.txt; do
+
+    [[ ! -f ${dest}/${f} ]] || continue
+
+    local docker_version="${version//+/-}"
+    local bin_url="https://bincache.flatcar-linux.net/containers/${docker_version}/${f}"
+    if ! curl -sLf -o "${dest}/${f}" "${bin_url}"; then
+      generate="${generate} ${f}"
+    fi
+  done
+
+  [[ -n "${generate}" ]] || return 0
+
+  echo "WARNING: SDK package version list(s) '${generate}' not found for '${version}'; will re-generate with the respective SDK container."
+  echo "         This will take some time."
+  env -C "${dest}" "${generate_script}" "${version}"
+}
+# --
+
+# Map a file name to a compoent name ("base", "dev",...).
+function component_from_filename() {
+  fname="$1"
+  case "$fname" in
+    flatcar_developer_container_packages.txt) echo "dev";;
+    flatcar_production_image_packages.txt)    echo "base";;
+    oem-*_packages.txt)
+      oem="${fname%_packages.txt}"
+      echo "${oem}";;
+    flatcar_sdk_packages.txt)
+      echo "SDK";;
+    flatcar_sdk_*_packages.txt)
+      board="${fname%_packages.txt}"
+      echo "${board#flatcar_sdk_}-usr";;
+    flatcar-*_packages.txt)
+      local sysext="${fname#flatcar-}"
+      sysext="${sysext%_packages.txt}"
+      echo "sysext-${sysext}";;
+    *) echo "$fname";;
+  esac
+}
+# --
+
+# Compare 2 versions and print a scary DOWNGRADE string if old is higher than new.
+function is_downgrade() {
+  local old="$1"
+  local new="$2"
+
+  if [[ "$(echo -e "$old\n$new" | sort --version-sort | tail -n 1)" == "$old" ]]; then
+    echo "( DOWNGRADE !!! )"
+  fi
+}
+# --
+
+# Read a given packages file (e.g. for base OS, sysext, OEMs) of both old and new version, compare
+#  all packages' versions, and write
+#  - new packages (that have been added to the component, i.e. not present in old, present in new version)
+#  - removed packages (that have been removed; opposite of added)
+#  - updated packages (version change; prefixed with a scary DOWNGRADE string if new is lower than old)
+function generate_component_diff() {
+  local workdir="$1"
+  local packages_file="$2"
+  local old_dir="$3"
+  local new_dir="$4"
+
+  local component
+  component="$(component_from_filename "$packages_file")"
+
+  local updates_out="${workdir}/${component}-updated.txt"
+  local added_out="${workdir}/${component}-added.txt"
+  local removed_out="${workdir}/${component}-removed.txt"
+
+  rm -f "${updates_out}" "${added_out}" "${removed_out}"
+  touch "${updates_out}" "${added_out}" "${removed_out}"
+
+  # Read all package versions from new build
+  declare -A new_pv
+  local line
+  while read -ra line; do
+    [[ -n "${line[*]}" ]] || continue
+    new_pv["${line[0]}"]="${line[1]}"
+  done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${new_dir}/${packages_file}")
+
+  # Read all package versions from old build
+  declare -A old_pv
+  if [[ ! -f "${old_dir}/${packages_file}" ]]; then
+    # component was added (e.g. new OEM, new sysext)
+    echo "${component}: added." >> "${added_out}"
+  else
+    while read -ra line; do
+      [[ -n "${line[*]}" ]] || continue
+      old_pv["${line[0]}"]="${line[1]}"
+    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${old_dir}/${packages_file}")
+  fi
+
+  # Compare package versions
+  for p in "${!new_pv[@]}"; do
+    local new_v="${new_pv[$p]}"
+    local old_v="${old_pv[$p]:-}"
+    if [[ -z "${old_v}" ]] ; then
+      # No old version: package was added
+      echo "$p ${new_v}" >> "${added_out}"
+      continue
+    fi
+    if [[ "$old_v" != "$new_v" ]] ; then
+      # package was updated (or, scary!, downgraded!)
+      local downgrade
+      downgrade=" $(is_downgrade "${old_v}" "${new_v}")"
+      echo "$p ${old_v} ==> ${new_v}${downgrade}" >> "${updates_out}"
+    fi
+  done
+
+  # No new version: package was removed
+  for p in "${!old_pv[@]}"; do
+    if [[ -z "${new_pv[$p]:-}" ]]; then
+      echo "$p" >> "${removed_out}"
+    fi
+  done
+}
+# --
+
+# Read *all* package changes report of a given class (added, removed, updated) and generate
+#  a summary report, merging package updates that went to multiple components.
+function summarise_package_changes() {
+  local wd="$1"
+  local filepat="$2"
+
+  local line
+  declare -A pkgs cmps
+  while read -ra line; do
+    [[ -n "${line[*]}" ]] || continue
+    pkgs["${line[0]}"]="${line[*]}"
+    cmps["${line[0]}"]="$(grep --files-with-match "${line[*]}" "${wd}/"*-"${filepat}".txt \
+                                | sed "s,.*/\\(.*\\)-${filepat}.txt,\\1," \
+                                | tr '\n' ',' \
+                                | sed 's/,$//')"
+  done < <(cat "${wd}/"*-"${filepat}".txt)
+  
+  for p in "${!pkgs[@]}"; do
+    echo "${pkgs[$p]} (${cmps[$p]})"
+  done
+}
+# --
+
+function generate_diffs_and_reports() {
+  local workdir="$1"
+  local olddir="$2"
+  local newdir="$3"
+
+  mkdir -p "${workdir}"
+
+  for file in $(ls -1 "${newdir}"); do
+    generate_component_diff "${workdir}" "${file}" "${olddir}" "${newdir}"
+  done
+
+  summarise_package_changes "${workdir}" "updated" | sort -k1 > "${workdir}/updated.txt"
+  summarise_package_changes "${workdir}" "added" | sort -k1 > "${workdir}/added.txt"
+  summarise_package_changes "${workdir}" "removed" | sort -k1 > "${workdir}/removed.txt"
+}
+# --
+
+print_if_nonempty() {
+  local section="$1"
+  local f="$2"
+  local size
+
+  size="$(stat --format='%s' "${f}")"
+  [[ ${size} -gt 0 ]] || return 0
+  
+  echo "* ${section}"
+  cat "${f}" | sed 's/^/  * /'
+}
+## -
+
+# Parse command line
+if [[ "$#" -ne 2 ]]; then
+  echo "ERROR: I need 2 versions to compare."
+  echo "Usage: $0 <old-version> <new-version>"
+  exit 1
+fi
+
+old="$1"
+new="$2"
+topdir="${d}/${old}-vs-${new}"
+rm -rf -- "${topdir}"
+mkdir -p "${topdir}"
+
+# Fetch package lists
+for v in "$old" "$new"; do
+  for a in amd64 arm64; do
+    dest="${topdir}/${v}-${a}"
+    mkdir -p "${dest}"
+    get_package_lists "${dest}" "$v" "$a"
+  done
+
+ dest="${topdir}/${v}-sdk"
+  mkdir -p "${dest}"
+  get_sdk_package_lists "${dest}" "${v}" "${sd}/generate_sdk_package_list.sh"
+done
+
+# Generate diffs and reports for all old -> new changes
+for a in arm64 amd64 sdk; do
+  generate_diffs_and_reports "${topdir}/${a}-diffs" "${topdir}/${old}-${a}" "${topdir}/${new}-${a}"
+done
+# Now generate diffs between amd64 and arm64 of the new version
+generate_diffs_and_reports "${topdir}/amd64-to-arm64-diffs" "${topdir}/${new}-amd64" "${topdir}/${new}-arm64"
+
+out="${d}/changes-report-${old}-vs-${new}.md"
+# Print reports
+{
+  echo
+  echo "### Package changes for AMD64 from $old to $new"
+  print_if_nonempty "removed" "${topdir}/amd64-diffs/removed.txt"
+  print_if_nonempty "added" "${topdir}/amd64-diffs/added.txt"
+  print_if_nonempty "updated" "${topdir}/amd64-diffs/updated.txt"
+
+  echo
+  echo "### Package differences between AMD64 and ARM64 in $new"
+  print_if_nonempty "removed" "${topdir}/amd64-to-arm64-diffs/removed.txt"
+  print_if_nonempty "added" "${topdir}/amd64-to-arm64-diffs/added.txt"
+  print_if_nonempty "updated" "${topdir}/amd64-to-arm64-diffs/updated.txt" | sed 's/==>/in AMD64; in ARM64 it is:/'
+
+  echo
+  echo "### SDK Package changes between $old and $new"
+  print_if_nonempty "removed" "${topdir}/sdk-diffs/removed.txt"
+  print_if_nonempty "added" "${topdir}/sdk-diffs/added.txt"
+  print_if_nonempty "updated" "${topdir}/sdk-diffs/updated.txt"
+} | tee "${out}"

@@ -8,29 +8,9 @@
 
 set -euo pipefail
 sd="$(cd "$(dirname "$0")"; pwd)"
+source "${sd}/post-build.lib"
+
 d="${PWD}"
-
-# Map a version pattern to a channel name.
-function version_to_channel() {
-  local version="$1"
-  case "$version" in
-    *.0.*) echo "alpha";;
-    *.1.*) echo "beta";;
-    *.2.*) echo "stable";;
-    *) echo "lts";;
-  esac
-}
-# --
-
-function run_subshell() {
-  local wd="$1"; shift
-  (
-    set -euo pipefail
-    cd "${wd}"
-    "${@}"
-  )
-}
-# --
 
 function check_add_pkg_generator() {
   local wd="$1"

@@ -1,0 +1,87 @@
+#!/bin/bash
+# vim: ts=2 et sw=2 syn=bash filetype=bash
+# Copyright (c) 2026 The Flatcar Maintainers.
+# Licensed under the Apache License, Version 2.0.
+#
+# Common functions for post-build scripts.
+
+shopt -s extglob
+
+function list_releases() {
+  local ch="$1"
+
+  git -c 'versionsort.suffix=-' \
+    ls-remote \
+    --tags --sort='v:refname' \
+    'https://github.com/flatcar/scripts.git' \
+  | sed -n "s/.*\\(${ch}-[0-9.]\\+\\)$/\\1/p"
+}
+# --
+
+function is_release() {
+  local channel="$1"
+  local ver="$2"
+
+  case "$channel" in
+    alpha|beta|stable|lts) true;;
+    *) return 1;;
+  esac
+
+  list_releases "$channel" | grep -qE "^${channel}-${ver}\$"
+}
+# --
+
+# Map a version pattern to a channel name.
+function version_to_channel() {
+  local version="$1"
+
+  local channel
+  case "$version" in
+    +([0-9.])+github-+([0-9])) channel="main";; # special case: daily updates
+    *.0.*) channel="alpha";;
+    *.1.*) channel="beta";;
+    *.2.*) channel="stable";;
+    *) channel="lts";;
+  esac
+
+  if [[ "${channel}" == "alpha" ]] ; then
+    # well, akshually, this could be alpha or nightly main.
+    local base_ver="${version%+*}"
+    if ! list_releases "alpha" | grep -q "${base_ver}"; then
+      channel="main"
+    fi
+  fi
+
+  echo "${channel}"
+}
+# --
+
+# Return the first URL that works.
+function test_urls() {
+  local url
+
+  for url in "${@}"; do
+    if curl -sLfI "${url}" >/dev/null; then
+      echo "${url}"
+      return 0
+    fi
+  done
+
+  echo "ERROR: No valid URL found. Tested: " >&2
+  printf "%s\n" "${@}" >&2
+  return 1
+}
+# --
+
+function get_sdk_version() {
+  local in_ver="$1"
+
+  local chan
+  chan="$(version_to_channel "${in_ver}")"
+
+  local url
+  url="$(test_urls "https://bincache.flatcar-linux.net/images/amd64/${in_ver}/version.txt" \
+                   "https://${chan}.release.flatcar-linux.net/amd64-usr/${in_ver}/version.txt")"
+  curl -sSfL "${url}" | sed -n 's/^FLATCAR_SDK_VERSION=//p'
+}
+# --

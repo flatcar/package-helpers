@@ -7,55 +7,23 @@
 
 set -euo pipefail
 sd="$(cd "$(dirname "$0")"; pwd)"
+source "${sd}/post-build.lib"
+
 d="${PWD}"
-
-# Map a version pattern to a channel name.
-function version_to_channel() {
-  local version="$1"
-  case "$version" in
-    *.0.*) echo "alpha";;
-    *.1.*) echo "beta";;
-    *.2.*) echo "stable";;
-    *) echo "lts";;
-  esac
-}
-# --
-
-# Return either release server or bincache URL for a given arch/version.
-# Exit if none was found.
-function get_url() {
-  local version="$1"
-  local arch="$2"
-
-  local bin_url="https://bincache.flatcar-linux.net/images/${arch}/${version}/"
-
-  local channel rel_url
-  channel="$(version_to_channel "${version}")"
-  rel_url="https://${channel}.release.flatcar-linux.net/${arch}-usr/${version}/"
-
-  if curl -sLfI "${bin_url}" >/dev/null; then
-    echo "${bin_url}"
-  else
-    if curl -sLfI "${rel_url}" >/dev/null; then
-      echo "${rel_url}"
-    else
-      echo "ERROR: Neither bincache nor the release server know about version '${version}' (arch '${arch}' channel '${channel}')" >&2
-      exit 1
-    fi
-  fi
-}
-# --
 
 # Fetch the http directory index for a given arch/version, then fetch all text files
 #  matching "*_packages.txt".
-# get_url will be used to resolve the correct source URL. Exit if none was found.
 function get_package_lists() {
   local dest="$1"
   local version="$2"
   local arch="$3"
 
+  local channel
+  channel="$(version_to_channel "${version}")"
+
   local url
-  url="$(get_url "${version}" "${arch}")"
+  url="$(test_urls "https://bincache.flatcar-linux.net/images/${arch}/${version}/" \
+                   "https://${channel}.release.flatcar-linux.net/${arch}-usr/${version}/")"
 
   echo -n "Fetching package lists for ${version} ${arch} from ${url}: "
 
@@ -70,8 +38,6 @@ function get_package_lists() {
       > "${dest}/${f}"
   done <"${dest}"/packages_files_list.txt
   echo -e "\rFetching package lists for ${version} ${arch} from ${url}: DONE                     "
-
-   
 }
 # --
 
@@ -80,6 +46,10 @@ function get_sdk_package_lists(){
   local version="$2"
   local generate_script="$3"
 
+  local sdk_ver channel
+  sdk_ver="$(get_sdk_version "${version}")"
+  channel="$(version_to_channel "${version}")"
+
   local generate=""
   for f in flatcar_sdk_packages.txt \
            flatcar_sdk_amd64_packages.txt \
@@ -87,11 +57,12 @@ function get_sdk_package_lists(){
 
     [[ ! -f ${dest}/${f} ]] || continue
 
-    local docker_version="${version//+/-}"
-    local bin_url="https://bincache.flatcar-linux.net/containers/${docker_version}/${f}"
-    if ! curl -sLf -o "${dest}/${f}" "${bin_url}"; then
-      generate="${generate} ${f}"
-    fi
+    local docker_version="${sdk_ver//+/-}"
+    local url
+    url="$(test_urls "https://bincache.flatcar-linux.net/containers/${docker_version}/${f}" \
+                     "https://${channel}.release.flatcar-linux.net/amd64-usr/${version}/${f}" 2>/dev/null || true)"
+    [[ -n "${url}" ]] || { generate="${generate} ${f}"; continue; }
+    curl -sLf -o "${dest}/${f}" "${url}"
   done
 
   [[ -n "${generate}" ]] || return 0

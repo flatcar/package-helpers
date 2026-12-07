@@ -130,7 +130,8 @@ function is_downgrade() {
   local old="$1"
   local new="$2"
 
-  if [[ "$(echo -e "$old\n$new" | sort --version-sort | tail -n 1)" == "$old" ]]; then
+  # sort -V orders "~" before the release, like Portage orders _alpha, _beta, _pre and _rc.
+  if ! echo -e "$old\n$new" | sed 's/_\(alpha\|beta\|pre\|rc\)/~\1/g' | sort --version-sort --check=quiet; then
     echo "( DOWNGRADE !!! )"
   fi
 }
@@ -146,6 +147,7 @@ function generate_component_diff() {
   local packages_file="$2"
   local old_dir="$3"
   local new_dir="$4"
+  local list_removed_components="${5:-true}"
 
   local component
   component="$(component_from_filename "$packages_file")"
@@ -160,10 +162,16 @@ function generate_component_diff() {
   # Read all package versions from new build
   declare -A new_pv
   local line
-  while read -ra line; do
-    [[ -n "${line[*]}" ]] || continue
-    new_pv["${line[0]}"]="${line[1]}"
-  done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${new_dir}/${packages_file}")
+  if [[ ! -f "${new_dir}/${packages_file}" ]]; then
+    # component was removed (e.g. dropped OEM, dropped sysext)
+    $list_removed_components || return 0
+    echo "${component}: removed." >> "${removed_out}"
+  else
+    while read -ra line; do
+      [[ -n "${line[*]}" ]] || continue
+      new_pv["${line[0]}"]="${line[1]}"
+    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]*\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${new_dir}/${packages_file}")
+  fi
 
   # Read all package versions from old build
   declare -A old_pv
@@ -174,7 +182,7 @@ function generate_component_diff() {
     while read -ra line; do
       [[ -n "${line[*]}" ]] || continue
       old_pv["${line[0]}"]="${line[1]}"
-    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]\+\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${old_dir}/${packages_file}")
+    done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]*\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${old_dir}/${packages_file}")
   fi
 
   # Compare package versions
@@ -189,8 +197,8 @@ function generate_component_diff() {
     if [[ "$old_v" != "$new_v" ]] ; then
       # package was updated (or, scary!, downgraded!)
       local downgrade
-      downgrade=" $(is_downgrade "${old_v}" "${new_v}")"
-      echo "$p ${old_v} ==> ${new_v}${downgrade}" >> "${updates_out}"
+      downgrade="$(is_downgrade "${old_v}" "${new_v}")"
+      echo "$p ${old_v} ==> ${new_v}${downgrade:+ ${downgrade}}" >> "${updates_out}"
     fi
   done
 
@@ -210,18 +218,17 @@ function summarise_package_changes() {
   local filepat="$2"
 
   local line
-  declare -A pkgs cmps
+  declare -A cmps
   while read -ra line; do
     [[ -n "${line[*]}" ]] || continue
-    pkgs["${line[0]}"]="${line[*]}"
-    cmps["${line[0]}"]="$(grep --files-with-match "${line[*]}" "${wd}/"*-"${filepat}".txt \
+    cmps["${line[*]}"]="$(grep --files-with-match --fixed-strings --line-regexp "${line[*]}" "${wd}/"*-"${filepat}".txt \
                                 | sed "s,.*/\\(.*\\)-${filepat}.txt,\\1," \
                                 | tr '\n' ',' \
                                 | sed 's/,$//')"
   done < <(cat "${wd}/"*-"${filepat}".txt)
   
-  for p in "${!pkgs[@]}"; do
-    echo "${pkgs[$p]} (${cmps[$p]})"
+  for p in "${!cmps[@]}"; do
+    echo "${p} (${cmps[$p]})"
   done
 }
 # --
@@ -230,11 +237,12 @@ function generate_diffs_and_reports() {
   local workdir="$1"
   local olddir="$2"
   local newdir="$3"
+  local list_removed_components="${4:-true}"
 
   mkdir -p "${workdir}"
 
-  for file in $(ls -1 "${newdir}"); do
-    generate_component_diff "${workdir}" "${file}" "${olddir}" "${newdir}"
+  for file in $( (ls -1 "${olddir}"; ls -1 "${newdir}") | sort -u); do
+    generate_component_diff "${workdir}" "${file}" "${olddir}" "${newdir}" "${list_removed_components}"
   done
 
   summarise_package_changes "${workdir}" "updated" | sort -k1 > "${workdir}/updated.txt"
@@ -287,7 +295,7 @@ for a in arm64 amd64 sdk; do
   generate_diffs_and_reports "${topdir}/${a}-diffs" "${topdir}/${old}-${a}" "${topdir}/${new}-${a}"
 done
 # Now generate diffs between amd64 and arm64 of the new version
-generate_diffs_and_reports "${topdir}/amd64-to-arm64-diffs" "${topdir}/${new}-amd64" "${topdir}/${new}-arm64"
+generate_diffs_and_reports "${topdir}/amd64-to-arm64-diffs" "${topdir}/${new}-amd64" "${topdir}/${new}-arm64" "false"
 
 out="${d}/changes-report-${old}-vs-${new}.md"
 # Print reports

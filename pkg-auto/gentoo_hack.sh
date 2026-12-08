@@ -78,9 +78,10 @@ function kill_if_inactive() (
     # ${PID}` message, also assign it a separate process group, so we
     # can kill it and its children if need be
     { setpgid "${@}" &>"${pipe}" & } 2>/dev/null
-    local -i pid=${!} ret=0
+    local -i pid=${!} ret
     local REPLY
     # wait for first message from the command
+    ret=0
     read -r -t "${timeout}" <"${pipe}" || ret=${?}
     if [[ ret -gt 128 ]]; then
         local -i pgid to_kill
@@ -118,9 +119,10 @@ function git_fetch() {
     local repo=${1}; shift
     local git_ref=${1}; shift
 
-    local -i i ret=0 times=5
+    local -i i ret times=5
     local success=''
     for ((i = 0; i < times; ++i)); do
+        ret=0
         kill_if_inactive --quiet "${workdir}" "${github_inactivity}" git -C "${repo}" fetch --depth 1 origin "${git_ref}" || ret=${?}
         if [[ ret -eq 0 ]]; then
             success=x

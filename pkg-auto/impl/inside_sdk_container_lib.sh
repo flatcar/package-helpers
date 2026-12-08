@@ -111,12 +111,13 @@ function create_fake_roots_for_other_sdks() {
     local other_profile link target
     local -a links
     for arch in "${other_arches[@]}"; do
-        other_profile=${make_profile#"/${current_arch}/sdk"}
-        other_profile+=${arch}/sdk
+        other_profile=${make_profile%"/${current_arch}/sdk"}
+        other_profile+=/${arch}/sdk
         mkdir -p "${fake_roots_dir}/${arch}/etc"
         cp -a /etc/portage "${fake_roots_dir}/${arch}/etc/portage"
         # rewire symlinks
         mapfile -t -d '' links < <(find /etc/portage -type l -printf '%P\0')
+        rm -f "${links[@]/#/"${fake_roots_dir}/${arch}/etc/portage/"}"
         for link in "${links[@]}"; do
             target=$(realpath "/etc/portage/${link}")
             ln -sfr "${target}" "${fake_roots_dir}/${arch}/etc/portage/${link}"

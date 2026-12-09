@@ -258,7 +258,7 @@ function __lcs_recurse() {
         local previous_memo_key
         __lcs_make_memo_key $((i1 - 1)) $((i2 - 1)) previous_memo_key
         local previous_pair=${memo_map_ref["${previous_memo_key}"]:-'0:EMPTY_ARRAY'}
-        local previous_score=${previous_pair%%:*}
+        local -i previous_score=${previous_pair%%:*}
         local -n previous_memoized_prepared_items_ref=${previous_pair#*:}
         local -n c_ref=${n}
         local prepared_item_to_insert

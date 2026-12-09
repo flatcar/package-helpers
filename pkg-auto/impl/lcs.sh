@@ -159,7 +159,7 @@ function lcs_run() {
     local -n common_ref=${common_name}
     local lr_memo_key=''
     __lcs_make_memo_key "${idx1}" "${idx2}" lr_memo_key
-    local pair=${lcs_memo_map["${lr_memo_key}"]}
+    local pair=${lcs_memo_map["${lr_memo_key}"]:-'0:EMPTY_ARRAY'}
     local -n memoized_items_ref=${pair#*:}
 
     common_ref=( "${memoized_items_ref[@]}" )

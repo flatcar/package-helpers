@@ -144,14 +144,20 @@ git -C "${gentoo_out_dir}" remote add origin "${gentoo_url}"
 echo "Fetching ${new_gentoo_hash} from ${gentoo_url}"
 
 git_fetch "${dir}" "${gentoo_out_dir}" "${new_gentoo_hash}"
-git -C "${gentoo_out_dir}" worktree add --quiet -b 'gentoo-tmp' "${dir}/gentoo-tmp" FETCH_HEAD
 
-echo "Fetching ${old_gentoo_hash} from ${gentoo_url}"
+if [[ ${new_gentoo_hash} != "${old_gentoo_hash}" ]]; then
+    git -C "${gentoo_out_dir}" worktree add --quiet -b 'gentoo-tmp' "${dir}/gentoo-tmp" FETCH_HEAD
 
-git_fetch "${dir}" "${gentoo_out_dir}" "${old_gentoo_hash}"
-git -C "${gentoo_out_dir}" checkout --quiet FETCH_HEAD
+    echo "Fetching ${old_gentoo_hash} from ${gentoo_url}"
 
-rm -rf "${gentoo_out_dir}/.git" "${dir}/gentoo-tmp/.git"
+    git_fetch "${dir}" "${gentoo_out_dir}" "${old_gentoo_hash}"
+    git -C "${gentoo_out_dir}" checkout --quiet FETCH_HEAD
+    rm -rf "${dir}/gentoo-tmp/.git"
+else
+    git -C "${gentoo_out_dir}" checkout --quiet FETCH_HEAD
+fi
+
+rm -rf "${gentoo_out_dir}/.git"
 
 echo "Assembling a fake Gentoo repo"
 
@@ -160,14 +166,16 @@ touch "${gentoo_out_dir}/.pkg-auto-fake-gentoo-repo"
 git -C "${gentoo_out_dir}" add .
 git -C "${gentoo_out_dir}" commit --quiet -m old
 git -C "${gentoo_out_dir}" tag old
-mv "${gentoo_out_dir}/.git" "${dir}/dotgit"
-# shellcheck disable=SC2115 # we know gentoo_out_dir is not empty at this point
-rm -rf "${gentoo_out_dir}/"{*,.*}
-mv "${dir}/dotgit" "${gentoo_out_dir}/.git"
-touch "${gentoo_out_dir}/.pkg-auto-fake-gentoo-repo"
-cp -a "${dir}/gentoo-tmp/"{*,.*} "${gentoo_out_dir}"
-git -C "${gentoo_out_dir}" add .
-git -C "${gentoo_out_dir}" commit --quiet -m new
+if [[ ${new_gentoo_hash} != "${old_gentoo_hash}" ]]; then
+    mv "${gentoo_out_dir}/.git" "${dir}/dotgit"
+    # shellcheck disable=SC2115 # we know gentoo_out_dir is not empty at this point
+    rm -rf "${gentoo_out_dir}/"{*,.*}
+    mv "${dir}/dotgit" "${gentoo_out_dir}/.git"
+    touch "${gentoo_out_dir}/.pkg-auto-fake-gentoo-repo"
+    cp -a "${dir}/gentoo-tmp/"{*,.*} "${gentoo_out_dir}"
+    git -C "${gentoo_out_dir}" add .
+    git -C "${gentoo_out_dir}" commit --quiet -m new
+fi
 git -C "${gentoo_out_dir}" tag new
 
 echo "Removing workdir"

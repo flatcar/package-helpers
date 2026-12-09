@@ -73,7 +73,11 @@ __LCS_SH_INCLUDED__=x
 source "$(dirname "${BASH_SOURCE[0]}")/util.sh"
 
 # Constants to use for accessing fields in common items.
-declare -gri LCS_X1_IDX=0 LCS_X2_IDX=1 LCS_IDX1_IDX=2 LCS_IDX2_IDX=3
+declare_enum \
+    LCS_X1_IDX \
+    LCS_X2_IDX \
+    LCS_IDX1_IDX \
+    LCS_IDX2_IDX
 
 # Computes the longest common subsequence of two sequences and stores
 # it in the passed array. The common items stored in the array with
@@ -188,7 +192,13 @@ function lcs_run() {
 ## Details
 ##
 
-declare -gri __LCS_SCORE_IDX=0 __LCS_MEMO_MAP_IDX=1 __LCS_MEMO_ITEMS_SET_IDX=2 __LCS_SEQ1_IDX=3 __LCS_SEQ2_IDX=4 __LCS_MAX_SCORE_IDX=5
+declare_enum \
+    __LCS_SCORE_IDX \
+    __LCS_MEMO_MAP_IDX \
+    __LCS_MEMO_ITEMS_SET_IDX \
+    __LCS_SEQ1_IDX \
+    __LCS_SEQ2_IDX \
+    __LCS_MAX_SCORE_IDX
 
 function __lcs_recurse() {
     local lcs_state_name=${1}; shift

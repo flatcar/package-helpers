@@ -562,7 +562,7 @@ function set_eo() {
     local dir=${1}; shift
     # rest are architectures
 
-    declare -g EGENCACHE_W="${dir}/egencache-warnings"
+    declare -g PMAINT_W="${dir}/pmaint-warnings"
     declare -g SDK_EO="${dir}/sdk-emerge-output"
     declare -g SDK_EO_F="${SDK_EO}-filtered"
     declare -g SDK_EO_W="${SDK_EO}-warnings"

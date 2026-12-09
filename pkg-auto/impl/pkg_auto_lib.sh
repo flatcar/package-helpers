@@ -1322,7 +1322,7 @@ function regenerate_sdk_reports_for_new_state() {
     if [[ -n ${INSIDE_DEBUG} ]]; then
         inside_sdk_container_args+=( -d )
     fi
-    inside_sdk_container_args+=( --skip-egencache "${reports_dirname}" "${ARCHES[@]}" )
+    inside_sdk_container_args+=( --skip-pmaint "${reports_dirname}" "${ARCHES[@]}" )
     local sdk_run_state="${NEW_STATE}_sdk_run_again"
     local sdk_run_state_branch="${NEW_STATE_BRANCH}-sdk-run-again"
 

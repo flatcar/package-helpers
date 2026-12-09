@@ -489,7 +489,7 @@ function copy_structs() {
             '-A'*)
                 funcs=${funcs:2}
                 local -n src_map_ref=${val}
-                if [[ ${#src_map_ref[@]} ]]; then
+                if [[ ${#src_map_ref[@]} -eq 0 ]]; then
                     cs_container_var_name='EMPTY_MAP'
                 else
                     gen_varname cs_container_var_name
@@ -508,7 +508,7 @@ function copy_structs() {
                             gen_varname cs_item_var_name
                             "${declare_func}" "${cs_item_var_name}"
                             "${copy_func}" "${cs_item_var_name}" "${item2}"
-                            dest_map_ref["${item}"]=${item2}
+                            dest_map_ref["${item}"]=${cs_item_var_name}
                         done
                     fi
                     unset -n dest_map_ref

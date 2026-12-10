@@ -93,7 +93,9 @@ function kill_if_inactive() {
             # avoid sending -1 to kill
             if [[ pgid -eq 1 ]]; then to_kill=pid; else to_kill=-pgid; fi
             # timed out, kill the command
-            kill -SIGTERM "${to_kill}"
+            #
+            # docs say nothing about its exit status…
+            kill -SIGTERM "${to_kill}" || :
         elif [[ ret -eq 0 ]]; then
             if [[ -n ${silent} ]]; then
                 while read -r; do :; done <"${pipe}"

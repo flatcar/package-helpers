@@ -651,7 +651,7 @@ function timed_run() {
 }
 
 function timed_run_or_fail() {
-    local timeinfo_var_name=${1};
+    local timeinfo_var_name=${1}; shift
     # rest are a command and parameters
 
     local -i trof_rv=0

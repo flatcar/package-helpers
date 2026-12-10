@@ -647,8 +647,6 @@ function timed_run() {
     return "${rv}"
 }
 
-fi
-
 function dump_var() {
     local ignore_if_not_var=''
     if [[ ${1} = '-i' ]]; then
@@ -713,3 +711,5 @@ function dump_var() {
 function csort() {
     LC_ALL=C sort "${@}"
 }
+
+fi

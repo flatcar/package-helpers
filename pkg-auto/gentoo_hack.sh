@@ -51,7 +51,7 @@ git -C "${scripts_repo}" branch --quiet -D "${b1}" "${b2}"
 echo "Gentoo commit for ${old_ref}: ${old_gentoo_hash}"
 echo "Gentoo commit for ${new_ref}: ${new_gentoo_hash}"
 
-function kill_if_inactive() (
+function kill_if_inactive() {
     local silent=''
     if [[ ${1:-} = '--quiet' ]]; then silent=x; shift; fi
     local workdir=${1}; shift
@@ -67,53 +67,58 @@ function kill_if_inactive() (
 
     local pipe="${workdir}/output_pipe"
     mkfifo "${pipe}"
+    local rvfile="${workdir}/rv"
 
-    # disable job control in this subshell - no need for it and gets
-    # rid of annoying messages printed by bash when subprocess
-    # finishes before waiting for it
-    set +m
-    # disable kill builtin in favor of external program, will use it
-    # for killing the process group
-    enable -n kill
-    # run command as subprocess inside a block to shut up the `[1]
-    # ${PID}` message, also assign it a separate process group, so we
-    # can kill it and its children if need be
-    { setpgid "${@}" &>"${pipe}" & } 2>/dev/null
-    local -i pid=${!} ret
-    local REPLY
-    # wait for first message from the command
-    ret=0
-    read -r -t "${timeout}" <"${pipe}" || ret=${?}
-    if [[ ret -gt 128 ]]; then
-        local -i pgid to_kill
-        # shellcheck disable=SC2009 # pgrep won't give us process group id
-        pgid=$(ps -o pgid "${pid}" | grep -o '[0-9]*')
-        # avoid sending -1 to kill
-        if [[ pgid -eq 1 ]]; then to_kill=pid; else to_kill=-pgid; fi
-        # timed out, kill the command
-        kill -SIGTERM "${to_kill}"
-    elif [[ ret -eq 0 ]]; then
-        if [[ -n ${silent} ]]; then
-            while read -r; do :; done <"${pipe}"
-        else
-            # print the first message from the command and the rest of
-            # stuff from the pipe
-            echo "${REPLY}"
-            while read -r; do
+    (
+        # disable job control in this subshell - no need for it and gets
+        # rid of annoying messages printed by bash when subprocess
+        # finishes before waiting for it
+        set +m
+        # disable kill builtin in favor of external program, will use it
+        # for killing the process group
+        enable -n kill
+        # run command as subprocess inside a block to shut up the `[1]
+        # ${PID}` message, also assign it a separate process group, so we
+        # can kill it and its children if need be
+        { setpgid "${@}" &>"${pipe}" & } 2>/dev/null
+        local -i pid=${!} ret
+        local REPLY
+        # wait for first message from the command
+        ret=0
+        read -r -t "${timeout}" <"${pipe}" || ret=${?}
+        if [[ ret -gt 128 ]]; then
+            local -i pgid to_kill
+            # shellcheck disable=SC2009 # pgrep won't give us process group id
+            pgid=$(ps -o pgid "${pid}" | grep -o '[0-9]*')
+            # avoid sending -1 to kill
+            if [[ pgid -eq 1 ]]; then to_kill=pid; else to_kill=-pgid; fi
+            # timed out, kill the command
+            kill -SIGTERM "${to_kill}"
+        elif [[ ret -eq 0 ]]; then
+            if [[ -n ${silent} ]]; then
+                while read -r; do :; done <"${pipe}"
+            else
+                # print the first message from the command and the rest of
+                # stuff from the pipe
                 echo "${REPLY}"
-            done <"${pipe}"
+                while read -r; do
+                    echo "${REPLY}"
+                done <"${pipe}"
+            fi
+        else
+            # nothing to do, command printed nothing and finished before
+            # timeout
+            :
         fi
-    else
-        # nothing to do, command printed nothing and finished before
-        # timeout
-        :
-    fi
 
-    ret=0
-    wait "${pid}" 2>/dev/null || ret=$?
-    rm "${pipe}"
-    gf_ret=${ret}
-)
+        ret=0
+        wait "${pid}" 2>/dev/null || ret=$?
+        echo "${ret}" >"${rvfile}"
+    )
+
+    gf_ret=$(<"${rvfile}")
+    rm "${pipe}" "${rvfile}"
+}
 
 function git_fetch() {
     local workdir=${1}; shift

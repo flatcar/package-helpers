@@ -56,6 +56,7 @@ function kill_if_inactive() (
     if [[ ${1:-} = '--quiet' ]]; then silent=x; shift; fi
     local workdir=${1}; shift
     local timeout=${1}; shift
+    local -n ret_ref=${1}; shift
     # rest is a command and its args
 
     local cmd_type
@@ -111,7 +112,7 @@ function kill_if_inactive() (
     ret=0
     wait "${pid}" 2>/dev/null || ret=$?
     rm "${pipe}"
-    return ${ret}
+    gf_ret=${ret}
 )
 
 function git_fetch() {
@@ -119,16 +120,16 @@ function git_fetch() {
     local repo=${1}; shift
     local git_ref=${1}; shift
 
-    local -i i ret times=5
+    local -i i gf_ret times=5
     local success=''
     for ((i = 0; i < times; ++i)); do
-        ret=0
-        kill_if_inactive --quiet "${workdir}" "${github_inactivity}" git -C "${repo}" fetch --depth 1 origin "${git_ref}" || ret=${?}
-        if [[ ret -eq 0 ]]; then
+        gf_ret=0
+        kill_if_inactive --quiet "${workdir}" "${github_inactivity}" gf_ret git -C "${repo}" fetch --depth 1 origin "${git_ref}"
+        if [[ gf_ret -eq 0 ]]; then
             success=x
             break;
-        elif [[ ret -le 128 ]]; then
-            fail "git failed with exit status ${ret}"
+        elif [[ gf_ret -le 128 ]]; then
+            fail "git failed with exit status ${gf_ret}"
         fi
     done
     if [[ -z ${success} ]]; then

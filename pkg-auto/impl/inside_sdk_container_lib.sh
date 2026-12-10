@@ -452,7 +452,8 @@ function package_info_for_board() {
 
     # Get sysext packages only if they are valid for the passed
     # architecture and are missing from the reports.
-    local -A sysext_pkgs_csv_to_uses_csv_flags_map=()
+    local -A sysext_names_to_uses_csv_map=()
+    local -A sysext_names_to_pkgs_csv_map=()
     local entry name pkgs_csv uses_csv arches_csv ok_arch ok
     local -a arches pkgs uses
     local slot stripped_escaped_pkg do_emerge escaped_slot
@@ -524,22 +525,19 @@ function package_info_for_board() {
             done
         fi
         if [[ -n ${do_emerge} ]]; then
-            sysext_pkgs_csv_to_uses_csv_flags_map["${pkgs_csv}"]=${uses_csv}
+            sysext_names_to_uses_csv_map["${name}"]=${uses_csv}
+            sysext_names_to_pkgs_csv_map["${name}"]=${pkgs_csv}
         fi
     done
 
     # Generate additional reports for the yet unreported sysext
     # packages.
     local dbg_suffix
-    for pkgs_csv in "${!sysext_pkgs_csv_to_uses_csv_flags_map[@]}"; do
-        uses_csv=${sysext_pkgs_csv_to_uses_csv_flags_map["${pkgs_csv}"]}
+    for name in "${!sysext_names_to_pkgs_csv_map[@]}"; do
+        pkgs_csv=${sysext_names_to_pkgs_csv_map["${name}"]}
+        uses_csv=${sysext_names_to_uses_csv_map["${name}"]}
         if [[ -n ${debug} ]]; then
-            dbg_suffix=${pkgs_csv//\//-}
-            if [[ -n ${uses_csv} ]]; then
-                dbg_suffix+='.uses.'
-                dbg_suffix+=${uses_csv}
-            fi
-            debug_output_file=${output_file}.debug.pkgs.${dbg_suffix}
+            debug_output_file=${output_file}.debug.pkgs.${name}
         fi
         read -r -a pkgs <<<"${pkgs_csv//,/ }"
         read -r -a uses <<<"${uses_csv//,/ }"

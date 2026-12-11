@@ -61,7 +61,7 @@ function setup_workdir_with_config() {
     local -a cfg_cleanups cfg_debug_packages cfg_ignore_packages
 
     # some defaults
-    cfg_old_base='origin/main'
+    cfg_old_base='main'
     cfg_new_base=''
     cfg_cleanups=('ignore')
     cfg_sdk_image_override=''
@@ -287,8 +287,8 @@ function setup_workdir() {
 # the globals file inside WORKDIR.
 #
 # 1 - path to scripts repo
-# 2 - base for the old state worktree (e.g. origin/main)
-# 3 - base for the new state worktree (e.g. origin/main)
+# 2 - base for the old state worktree (e.g. main)
+# 3 - base for the new state worktree (e.g. main)
 # 4 - path to reports directory
 # 5 - path to aux directory
 # 6 - bool for debugging inside SDK container

@@ -4043,7 +4043,7 @@ function evaluate_changelog_template() {
                     'VERSION_FIRST_'*)
                         tmp_int=${var#VERSION_FIRST_}
                         if [[ ${#numbers_ref[@]} -le tmp_int ]]; then
-                            join_by ect_tmpstr '.' ${#numbers_ref[@]}
+                            join_by ect_tmpstr '.' ${numbers_ref[@]}
                             result+=${ect_tmpstr}${ect_letter}
                         else
                             join_by ect_tmpstr '.' ${numbers_ref[@]:0:tmp_int}

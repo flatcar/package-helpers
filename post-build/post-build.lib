@@ -27,7 +27,7 @@ function is_release() {
     *) return 1;;
   esac
 
-  list_releases "$channel" | grep -qE "^${channel}-${ver}\$"
+  list_releases "$channel" | grep -E "^${channel}-${ver}\$" >/dev/null
 }
 # --
 
@@ -47,7 +47,7 @@ function version_to_channel() {
   if [[ "${channel}" == "alpha" ]] ; then
     # well, akshually, this could be alpha or nightly main.
     local base_ver="${version%+*}"
-    if ! list_releases "alpha" | grep -q "${base_ver}"; then
+    if ! list_releases "alpha" | grep "${base_ver}" >/dev/null; then
       channel="main"
     fi
   fi

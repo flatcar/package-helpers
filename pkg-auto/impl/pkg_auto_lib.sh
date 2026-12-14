@@ -4543,51 +4543,29 @@ function handle_gentoo_sync() {
         return 0
     fi
 
-    local old_head new_head
-    old_head=$(git -C "${OLD_STATE}" rev-parse HEAD)
-    new_head=$(git -C "${NEW_STATE}" rev-parse HEAD)
-
     local -A non_package_updates_set
     non_package_updates_set=()
-    local path in_ps category eclass_name
-    if [[ "${old_head}" != "${new_head}" ]]; then
-        while read -r path; do
-            if [[ ${path} != "${GENTOO_SUFFIX}/"* ]]; then
-                if [[ ${path} != 'sdk_container/src/third_party/portage-stable/'* ]]; then
-                    continue
-                fi
-                in_ps=${path#'sdk_container/src/third_party/portage-stable/'}
-            else
-                in_ps=${path#"${GENTOO_SUFFIX}/"}
-            fi
-            category=${in_ps%%/*}
-            case "${category}" in
-                eclass)
-                    if [[ ${in_ps} != 'eclass/'+([^/])'.eclass' ]]; then
-                        continue
-                    fi
-                    eclass_name=${in_ps}
-                    eclass_name=${eclass_name#'eclass/'}
-                    eclass_name=${eclass_name%'.eclass'}
-                    if [[ -n ${hgs_used_eclasses_set["${eclass_name}"]:-} ]]; then
-                        non_package_updates_set["${in_ps}"]=x
-                    fi
-                    ;;
-                licenses|metadata|profiles|scripts)
-                    non_package_updates_set["${category}"]=x
-                    ;;
-                virtual|*-*)
-                    # Package update, already handled
-                    :
-                    ;;
-                *)
-                    pkg_warn \
-                        "- unexpected updated file" \
-                        "  - ${path}"
-                    ;;
-            esac
-        done < <(git -C "${NEW_STATE}" diff-tree --no-commit-id --name-only -r "${old_head}" "${new_head}")
-    fi
+    local category
+    for category in licenses metadata profiles scripts; do
+        if ! diff --brief --recursive {"${OLD_STATE}","${NEW_STATE}"}"/${GENTOO_SUFFIX}/${category}" &>/dev/null; then
+            non_package_updates_set["${category}"]=x
+        fi
+    done
+    local line eclass_name
+    while read -r line; do
+        if [[ ${line} = 'Only in '*"/${GENTOO_SUFFIX}/eclass:"*'.eclass' ]]; then
+            eclass_name=${line}
+            eclass_name=${eclass_name#': '}
+            eclass_name=${eclass_name%.eclass}
+        elif [[ ${line} = 'Files '*'.eclass differ' ]]; then
+            eclass_name=${line}
+            eclass_name=${eclass_name##*"${GENTOO_SUFFIX}/eclass/"}
+            eclass_name=${eclass_name%'.eclass differ'}
+        fi
+        if [[ -n ${hgs_used_eclasses_set["${eclass_name}"]:-} ]]; then
+            non_package_updates_set["eclass/${eclass_name}.eclass"]=x
+        fi
+    done < <(xdiff --brief --recursive {"${OLD_STATE}","${NEW_STATE}"}"/${GENTOO_SUFFIX}/eclass" 2>/dev/null)
 
     local entry
     for entry in "${!non_package_updates_set[@]}"; do

@@ -4242,7 +4242,7 @@ function generate_ebuild_diff() {
     local new_path="${new_ps}/${new_pkg}/${new_pkg_name}-${new}.ebuild"
 
     local old_ebuild=old/${old_pkg_name}-${old}.ebuild
-    local new_ebuild=old/${new_pkg_name}-${new}.ebuild
+    local new_ebuild=new/${new_pkg_name}-${new}.ebuild
 
     mkdir "${out_dir}/old" "${out_dir}/new"
 

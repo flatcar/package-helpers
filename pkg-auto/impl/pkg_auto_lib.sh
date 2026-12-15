@@ -3041,6 +3041,7 @@ function kvr_read_reports() {
                             "  - package: ${pkg}" \
                             "  - version and slot: ${version_slot}" \
                             "  - string: ${rest}"
+                        break
                     fi
                 done
                 unset -n kv_map_ref

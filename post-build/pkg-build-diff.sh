@@ -119,6 +119,7 @@ function generate_component_diff() {
   local old_dir="$3"
   local new_dir="$4"
   local list_removed_components="${5:-true}"
+  local exclude_list="${6:-}"
 
   local component
   component="$(component_from_filename "$packages_file")"
@@ -130,7 +131,15 @@ function generate_component_diff() {
   rm -f "${updates_out}" "${added_out}" "${removed_out}"
   touch "${updates_out}" "${added_out}" "${removed_out}"
 
-  # Read all package versions from new build
+  declare -A exclude_packages
+  if [[ -f "${exclude_list}" ]] ; then
+    local pkg
+    while read -r pkg; do
+      exclude_packages["${pkg}"]="true"
+    done < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^[[:space:]]*$/d' "${exclude_list}")
+  fi
+
+  # Read all package versions from new build; exclude packages in the exclude list (if any)
   declare -A new_pv
   local line
   if [[ ! -f "${new_dir}/${packages_file}" ]]; then
@@ -140,11 +149,12 @@ function generate_component_diff() {
   else
     while read -ra line; do
       [[ -n "${line[*]}" ]] || continue
+      [[ -z "${exclude_packages["${line[0]}"]:-}" ]] || continue
       new_pv["${line[0]}"]="${line[1]}"
     done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]*\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${new_dir}/${packages_file}")
   fi
 
-  # Read all package versions from old build
+  # Read all package versions from old build; exclude packages in the exclude list (if any)
   declare -A old_pv
   if [[ ! -f "${old_dir}/${packages_file}" ]]; then
     # component was added (e.g. new OEM, new sysext)
@@ -152,6 +162,7 @@ function generate_component_diff() {
   else
     while read -ra line; do
       [[ -n "${line[*]}" ]] || continue
+      [[ -z "${exclude_packages["${line[0]}"]:-}" ]] || continue
       old_pv["${line[0]}"]="${line[1]}"
     done < <(sed -n 's/^\(.*\)-\([0-9][0-9a-z._-]*\)::\(portage-stable\|gentoo\|coreos-overlay\|crossdev\).*/\1  \2/p' "${old_dir}/${packages_file}")
   fi
@@ -209,11 +220,12 @@ function generate_diffs_and_reports() {
   local olddir="$2"
   local newdir="$3"
   local list_removed_components="${4:-true}"
+  local exclude_list="${5:-}"
 
   mkdir -p "${workdir}"
 
   for file in $( (ls -1 "${olddir}"; ls -1 "${newdir}") | sort -u); do
-    generate_component_diff "${workdir}" "${file}" "${olddir}" "${newdir}" "${list_removed_components}"
+    generate_component_diff "${workdir}" "${file}" "${olddir}" "${newdir}" "${list_removed_components}" "${exclude_list}"
   done
 
   summarise_package_changes "${workdir}" "updated" | sort -k1 > "${workdir}/updated.txt"
@@ -266,7 +278,8 @@ for a in arm64 amd64 sdk; do
   generate_diffs_and_reports "${topdir}/${a}-diffs" "${topdir}/${old}-${a}" "${topdir}/${new}-${a}"
 done
 # Now generate diffs between amd64 and arm64 of the new version
-generate_diffs_and_reports "${topdir}/amd64-to-arm64-diffs" "${topdir}/${new}-amd64" "${topdir}/${new}-arm64" "false"
+exclude_list="${sd}/pkg-build-diff_exclude-AMD64vsARM64.list"
+generate_diffs_and_reports "${topdir}/amd64-to-arm64-diffs" "${topdir}/${new}-amd64" "${topdir}/${new}-arm64" "false" "${exclude_list}"
 
 out="${d}/changes-report-${old}-vs-${new}.md"
 # Print reports
@@ -277,11 +290,17 @@ out="${d}/changes-report-${old}-vs-${new}.md"
   print_if_nonempty "added" "${topdir}/amd64-diffs/added.txt"
   print_if_nonempty "updated" "${topdir}/amd64-diffs/updated.txt"
 
-  echo
-  echo "### Package differences between AMD64 and ARM64 in $new"
-  print_if_nonempty "removed" "${topdir}/amd64-to-arm64-diffs/removed.txt"
-  print_if_nonempty "added" "${topdir}/amd64-to-arm64-diffs/added.txt"
-  print_if_nonempty "updated" "${topdir}/amd64-to-arm64-diffs/updated.txt" | sed 's/==>/in AMD64; in ARM64 it is:/'
+  tmp_out="${topdir}/amd64-to-arm64-diffs/tmp_report.txt"
+  rm -f "${tmp_out}"
+  print_if_nonempty "removed" "${topdir}/amd64-to-arm64-diffs/removed.txt" >>"${tmp_out}"
+  print_if_nonempty "added" "${topdir}/amd64-to-arm64-diffs/added.txt" >>"${tmp_out}"
+  print_if_nonempty "updated" "${topdir}/amd64-to-arm64-diffs/updated.txt" | sed 's/==>/in AMD64; in ARM64 it is:/' >>"${tmp_out}"
+  [[ "$(stat --format='%s' "${tmp_out}")" == 0 ]] || {
+    echo
+    echo "### **WARNING**: Package differences between AMD64 and ARM64 in $new"
+    echo "**NOTE**: There should be no package version differences between ARM64 and AMD64. Please investigate the list below."
+    cat "${tmp_out}"
+  }
 
   echo
   echo "### SDK Package changes between $old and $new"

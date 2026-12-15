@@ -1,0 +1,11 @@
+# Exclude these packages from AMD64 vs. ARM64 differences reporting.
+# Comments (both full line and partial) and empty lines will be ignored by pkg-build-diff.sh.
+
+# Part of the x86 image for ancient AWS instance types
+app-emulation/xenserver-pv-version
+app-emulation/xenstore
+
+# Needed during early boot, cannot be in sysext
+sys-auth/google-oslogin
+
+sys-firmware/intel-microcode # Obviously not ARM64 😅

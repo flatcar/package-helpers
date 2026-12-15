@@ -4285,35 +4285,31 @@ function evaluate_licenses() {
     for pkg_map_name in "${map_names_ref[@]}"; do
         local -n pkg_map_ref=${pkg_map_name}
         kv_map_name=${pkg_map_ref["${pkg_map_key}"]:-}
-        if [[ -z ${kv_map_name} ]]; then
-            # no info about the package in the map, skip this one
-            continue
-        fi
         unset -n pkg_map_ref
-        local -n kv_map_ref=${kv_map_name}
-        use_flags_array_name=${kv_map_ref['USE']:-EMPTY_ARRAY}
-        unset -n kv_map_ref
-        local -n use_flags_array_ref=${use_flags_array_name}
-
         el_use_flags_map=()
-        for use in "${use_flags_array_ref[@]}"; do
-            use=${use//'('/}
-            use=${use//')'/}
-            use=${use//'{'/}
-            use=${use//'}'/}
-            use=${use//'%'/}
-            use=${use//'*'/}
-            mode=IUSE_ENABLED
-            if [[ ${use:0:1} = '-' ]]; then
-                mode=IUSE_DISABLED
-                use=${use:1}
-            fi
-            el_use_flags_map["${use}"]=${mode}
-        done
+        if [[ -n ${kv_map_name} ]]; then
+            local -n kv_map_ref=${kv_map_name}
+            use_flags_array_name=${kv_map_ref['USE']:-EMPTY_ARRAY}
+            unset -n kv_map_ref
+            local -n use_flags_array_ref=${use_flags_array_name}
+            for use in "${use_flags_array_ref[@]}"; do
+                use=${use//'('/}
+                use=${use//')'/}
+                use=${use//'{'/}
+                use=${use//'}'/}
+                use=${use//'%'/}
+                use=${use//'*'/}
+                mode=IUSE_ENABLED
+                if [[ ${use:0:1} = '-' ]]; then
+                    mode=IUSE_DISABLED
+                    use=${use:1}
+                fi
+                el_use_flags_map["${use}"]=${mode}
+            done
+            unset -n use_flags_array_ref
+        fi
 
         evaluate_license_group "${license_group_name}" el_use_flags_map el_used_licenses
-
-        unset -n use_flags_array_ref
     done
 
     local license

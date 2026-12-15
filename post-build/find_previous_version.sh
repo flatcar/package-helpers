@@ -59,11 +59,13 @@ function print_prev_nightly() {
   git -C "${workdir}/scripts" checkout --quiet "${bran}"
 
   tag="$(git -C "${workdir}/scripts" tag --sort='v:refname' --merged \
+          | grep -vE '\-INTERMEDIATE$' \
           | grep -E "^${chan}-${major_ver}" \
           | grep -B1 "^${chan}-${ver}" \
           | head -n1 || true)"
   # If the build is untagged, best we can do is to get the latest nightly of the branch
   [[ -n "${tag}" ]] || tag="$(git -C "${workdir}/scripts" tag --sort='v:refname' --merged \
+                                | grep -vE '\-INTERMEDIATE$' \
                                 | grep -E "^${chan}-[0-9.]+-nightly" \
                                 | tail -n1)"
 

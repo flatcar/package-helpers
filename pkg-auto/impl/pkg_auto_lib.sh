@@ -943,12 +943,12 @@ function handle_renames() {
     setup_git_env
 
     info 'checking renames'
-    local old new line found file last_file=''
-    local hr_old_e hr_new_e
-    for old in "${!rename_map_ref[@]}"; do
-        new=${rename_map_ref["${old}"]}
-        escape_sed_regexp "${old}" '/' hr_old_e
-        escape_sed_replacement "${new}" '/' hr_new_e
+    local old_qpkg new_qpkg line found file last_file=''
+    local hr_old_qpkg_e hr_new_qpkg_e
+    for old_qpkg in "${!rename_map_ref[@]}"; do
+        new_qpkg=${rename_map_ref["${old_qpkg}"]}
+        escape_sed_regexp "${old_qpkg}" '/' hr_old_qpkg_e
+        escape_sed_replacement "${new_qpkg}" '/' hr_new_qpkg_e
         found=''
         while read -r line; do
             found=x
@@ -956,29 +956,31 @@ function handle_renames() {
             if [[ ${last_file} = "${file}" ]]; then
                 continue
             fi
-            sed -i -e "s/${hr_old_e}/${hr_new_e}/g" "${NEW_STATE}/${file}"
-        done < <(grep_pkg "${NEW_STATE}" "${old}" '.' ":!${GENTOO_SUFFIX}/**" ":!sdk_container/src/third_party/portage-stable/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/glsa/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/md5-cache/**")
-        if [[ -d ${NEW_COREOS_OVERLAY}/${old} ]]; then
+            sed -i -e "s/${hr_old_qpkg_e}/${hr_new_qpkg_e}/g" "${NEW_STATE}/${file}"
+        done < <(grep_pkg "${NEW_STATE}" "${old_qpkg}" '.' ":!${GENTOO_SUFFIX}/**" ":!sdk_container/src/third_party/portage-stable/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/glsa/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/md5-cache/**")
+        if [[ -d ${NEW_COREOS_OVERLAY}/${old_qpkg} ]]; then
             found=x
             local old_ebuild ebuild_version new_ebuild
-            local old_name=${old#*/} new_name=${new#*/}
-            local new_category=${new%%/*}
+            local old_pkg=${old_qpkg#*/} new_pkg=${new_qpkg#*/}
+            local new_category=${new_qpkg%%/*}
             mkdir -p "${NEW_COREOS_OVERLAY}/${new_category}"
-            git -C "${NEW_STATE}" mv "${COREOS_OVERLAY_SUFFIX}/${old}" "${COREOS_OVERLAY_SUFFIX}/${new}"
-            for old_ebuild in "${NEW_COREOS_OVERLAY}/${new}/${old_name}-"*.ebuild; do
-                ebuild_version=${old_ebuild#"${NEW_COREOS_OVERLAY}/${new}/${old_name}-"}
-                new_ebuild=${NEW_COREOS_OVERLAY}/${new}/${new_name}-${ebuild_version}
-                git -C "${NEW_STATE}" "${old_ebuild}" "${new_ebuild}"
-            done
+            git -C "${NEW_STATE}" mv "${COREOS_OVERLAY_SUFFIX}/${old_qpkg}" "${COREOS_OVERLAY_SUFFIX}/${new_qpkg}"
+            if [[ ${old_pkg} != "${new_pkg}" ]]; then
+                for old_ebuild in "${NEW_COREOS_OVERLAY}/${new_qpkg}/${old_pkg}-"*.ebuild; do
+                    ebuild_version=${old_ebuild#"${NEW_COREOS_OVERLAY}/${new_qpkg}/${old_pkg}-"}
+                    new_ebuild=${NEW_COREOS_OVERLAY}/${new_qpkg}/${new_pkg}-${ebuild_version}
+                    git -C "${NEW_STATE}" mv "${old_ebuild}" "${new_ebuild}"
+                done
+            fi
             manual \
                 '- a package in overlay got renamed, check if it does not break anything (especially inside the renamed ebuild if it uses P, PN, PF or CATEGORY variables):' \
-                "  - old name: ${old}" \
-                "  - new name: ${new}"
+                "  - old name: ${old_qpkg}" \
+                "  - new name: ${new_qpkg}"
         fi
         if [[ -n ${found} ]]; then
-            info "renamed ${old} to ${new}"
+            info "renamed ${old_qpkg} to ${new_qpkg}"
             git -C "${NEW_STATE}" add -u
-            git -C "${NEW_STATE}" commit -s -m "*: Rename ${old} to ${new}"
+            git -C "${NEW_STATE}" commit -s -m "*: Rename ${old_qpkg} to ${new_qpkg}"
         fi
     done
 }

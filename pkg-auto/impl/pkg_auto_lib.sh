@@ -4555,7 +4555,7 @@ function handle_gentoo_sync() {
     while read -r line; do
         if [[ ${line} = 'Only in '*"/${GENTOO_SUFFIX}/eclass:"*'.eclass' ]]; then
             eclass_name=${line}
-            eclass_name=${eclass_name#': '}
+            eclass_name=${eclass_name##*': '}
             eclass_name=${eclass_name%.eclass}
         elif [[ ${line} = 'Files '*'.eclass differ' ]]; then
             eclass_name=${line}

@@ -439,9 +439,10 @@ function process_profile_updates_directory() {
 
     local bf ps_f co_f pkg f line old new
     local -a fields
-    local -A from_to_f=()
+    local -A from_to_f
     mvm_declare ppud_to_from_set_mvm mvm_mvc_set
     for bf in "${ppud_ordered_names[@]}"; do
+        from_to_f=()
         # coreos-overlay updates may overwrite updates from gentoo,
         # but only from the file of the same name
         ps_f=${NEW_GENTOO}/profiles/updates/${bf}

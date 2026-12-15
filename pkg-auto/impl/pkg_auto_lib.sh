@@ -956,7 +956,7 @@ function handle_renames() {
             if [[ ${last_file} = "${file}" ]]; then
                 continue
             fi
-            sed -i -e "s/${hr_old_qpkg_e}/${hr_new_qpkg_e}/g" "${NEW_STATE}/${file}"
+            sed -i -e "s/${hr_old_qpkg_e}\(-[0-9$]\|[^a-zA-Z0-9_-]\|$\)/${hr_new_qpkg_e}\1/g" "${NEW_STATE}/${file}"
         done < <(grep_pkg "${NEW_STATE}" "${old_qpkg}" '.' ":!${GENTOO_SUFFIX}/**" ":!sdk_container/src/third_party/portage-stable/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/glsa/**" ":!${COREOS_OVERLAY_SUFFIX}/metadata/md5-cache/**" ":!${COREOS_OVERLAY_SUFFIX}/profiles/updates/**")
         if [[ -d ${NEW_COREOS_OVERLAY}/${old_qpkg} ]]; then
             found=x
